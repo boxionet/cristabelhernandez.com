@@ -93,6 +93,31 @@ function formatDateEs(dateISO) {
   return `${WEEKDAYS_ES[weekdayOf(dateISO)]} ${d} de ${MONTHS_ES[m - 1]} de ${y}`;
 }
 
+// Confirmation-link expiry for a hold: min(24h from now, 3h before
+// the appointment), floored so a same-day booking keeps a workable
+// window. Shared by the confirmation-request flow and the staff move
+// (both mint a token the patient clicks to confirm). Santo Domingo is
+// UTC-4 year-round, so the clinic wall clock maps to an absolute
+// instant with a fixed offset.
+// The 15-minute floor applies ONLY when the computed expiry leaves
+// less than a workable window (same-day bookings) — the same rule as
+// create_booking in SQL. Applying it unconditionally made every hold
+// last until 15 minutes before the appointment, so the 24h cap never
+// took effect.
+function holdExpiry(dateISO, startHHMM) {
+  const start = new Date(`${dateISO}T${startHHMM.slice(0, 5)}:00-04:00`);
+  const now = new Date();
+  let expiry = new Date(
+    Math.min(now.getTime() + 24 * 60 * 60 * 1000, start.getTime() - 3 * 60 * 60 * 1000),
+  );
+  if (expiry.getTime() < now.getTime() + 15 * 60 * 1000) {
+    expiry = new Date(
+      Math.max(start.getTime() - 15 * 60 * 1000, now.getTime() + 15 * 60 * 1000),
+    );
+  }
+  return expiry.toISOString();
+}
+
 module.exports = {
   CLINIC_TZ,
   SLOT_STEP_MINUTES,
@@ -105,4 +130,5 @@ module.exports = {
   weekdayOf,
   addDays,
   formatDateEs,
+  holdExpiry,
 };

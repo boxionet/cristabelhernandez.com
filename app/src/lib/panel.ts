@@ -214,48 +214,6 @@ export async function markNoShow(appt: PanelAppointment): Promise<void> {
   }
 }
 
-// Staff confirms a hold (e.g. the patient confirmed by phone):
-// patient find-or-create by email, and the cita lands in 'confirmada'
-// — a staff decision IS the confirmation, so no second Confirmar step.
-export async function confirmHold(appt: PanelAppointment): Promise<void> {
-  let patientId = appt.patient_id;
-  if (!patientId && appt.guest_email) {
-    const { data: existing } = await supabase
-      .from("patients")
-      .select("id")
-      .ilike("email", appt.guest_email.replace(/[%_\\]/g, "\\$&"))
-      .maybeSingle();
-    if (existing) {
-      patientId = existing.id;
-    } else {
-      const { data: created, error } = await supabase
-        .from("patients")
-        .insert({
-          full_name: appt.guest_name || appt.guest_email,
-          email: appt.guest_email,
-          phone: appt.guest_phone,
-        })
-        .select("id")
-        .single();
-      if (error) throw new Error("patient_create_failed");
-      patientId = created.id;
-    }
-  }
-  const { error } = await supabase
-    .from("appointments")
-    .update({
-      patient_id: patientId,
-      status: "confirmada",
-      confirmation_token: null,
-      confirmation_expires_at: null,
-      guest_name: null,
-      guest_email: null,
-      guest_phone: null,
-    })
-    .eq("id", appt.id);
-  if (error) throw new Error("confirm_failed");
-}
-
 export async function releaseHold(id: string): Promise<void> {
   const { error } = await supabase.from("appointments").delete().eq("id", id);
   if (error) throw new Error("delete_failed");

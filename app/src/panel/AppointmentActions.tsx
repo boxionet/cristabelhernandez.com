@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { FiMoreHorizontal, FiTrash2, FiXCircle } from "react-icons/fi";
 import {
   clinicToday,
-  confirmHold,
   displayName,
   markNoShow,
   releaseHold,
@@ -10,16 +9,16 @@ import {
   updateAppointment,
   type PanelAppointment,
 } from "../lib/panel";
-import { decideAppointment, requestReview } from "../lib/api";
+import { decideAppointment, moveAppointment, requestReview } from "../lib/api";
 import { formatDateEs, formatPrice, formatTime12h } from "../lib/format";
 import AppointmentServicesEditor from "./AppointmentServicesEditor";
 import DatePicker from "../components/DatePicker";
 import { useToast } from "../components/Toast";
 
 // Staff actions on one appointment. Direct RLS writes for the plain
-// state changes (the plan's staff override: no 24h window, holds can
-// be confirmed or released); the approve/reject decision goes through
-// the booking-decide function so the status change and the patient
+// state changes (the plan's staff override: no 24h window); the
+// approve/reject decision goes through booking-decide and the move
+// goes through booking-move, so the status change and the patient
 // email happen together.
 // Layout (owner-approved card design, 2026-11-11, extended for the
 // approval model): the everyday actions sit in the row; the
@@ -111,11 +110,20 @@ export default function AppointmentActions({
   }
 
   async function saveReschedule() {
+    // Saving the same slot is a no-op — no status reset, no email.
+    if (newDate === appt.date && newTime === appt.start_time.slice(0, 5)) {
+      setRescheduling(false);
+      return;
+    }
     setBusy(true);
     try {
-      await updateAppointment(appt.id, { date: newDate, start_time: newTime });
+      const r = await moveAppointment(appt.id, newDate, newTime);
       setRescheduling(false);
-      toast.success("Cita movida");
+      toast.success(
+        r.emailSent
+          ? "Cita movida a pendiente — el paciente recibió la nueva fecha"
+          : "Cita movida a pendiente, pero no se pudo enviar el correo con la nueva fecha.",
+      );
       onChanged();
     } catch {
       toast.error(
@@ -147,7 +155,14 @@ export default function AppointmentActions({
     <>
     <div className="appt-actions staff">
       {appt.status === "por_confirmar" && confirming !== "release" && (
-        <button type="button" className="btn primary small" disabled={busy} onClick={() => void run(() => confirmHold(appt), "Cita confirmada")}>
+        <button type="button" className="btn primary small" disabled={busy} onClick={() => void run(async () => {
+          const r = await decideAppointment(appt.id, "approve");
+          toast.success(
+            r.emailSent
+              ? "Cita confirmada — el paciente recibió la confirmación"
+              : "Cita confirmada, pero no se pudo enviar el correo de confirmación.",
+          );
+        })}>
           Confirmar
         </button>
       )}

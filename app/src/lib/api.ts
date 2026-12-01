@@ -105,6 +105,25 @@ export async function decideAppointment(
   return data as unknown as { status: string; emailSent: boolean };
 }
 
+// The Dra moves a cita to a new date/time (booking-move): the cita
+// goes back to 'pendiente' and the patient gets the new date with a
+// confirmation link, server-side.
+export async function moveAppointment(
+  appointmentId: string,
+  newDate: string,
+  newStartTime: string,
+): Promise<{ status: string; emailSent: boolean; date: string; startTime: string }> {
+  const { ok, data } = await staffCallFunction("booking-move", {
+    appointmentId,
+    newDate,
+    newStartTime,
+  });
+  if (!ok) {
+    throw new Error(typeof data.error === "string" ? data.error : "move_failed");
+  }
+  return data as unknown as { status: string; emailSent: boolean; date: string; startTime: string };
+}
+
 // Ask a patient to confirm a staff-created booking
 // (booking-request-confirmation): mints the token, sets the hold
 // expiry, and sends the confirmation-request email.

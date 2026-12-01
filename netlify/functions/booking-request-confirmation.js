@@ -10,27 +10,7 @@
 const { randomUUID } = require("crypto");
 const { serviceClient, getAuthUser, isAdmin, json, siteOrigin } = require("./_booking/supabase");
 const { sendConfirmationRequestEmail } = require("./_booking/email");
-
-function holdExpiry(dateISO, startHHMM) {
-  // Santo Domingo is UTC-4 year-round, so the clinic wall clock maps
-  // to an absolute instant with a fixed offset.
-  const start = new Date(`${dateISO}T${startHHMM.slice(0, 5)}:00-04:00`);
-  const now = new Date();
-  let expiry = new Date(
-    Math.min(now.getTime() + 24 * 60 * 60 * 1000, start.getTime() - 3 * 60 * 60 * 1000),
-  );
-  // The 15-minute floor applies ONLY when the computed expiry leaves
-  // less than a workable window (same-day bookings) — the same rule
-  // as create_booking in SQL. Applying it unconditionally made every
-  // hold last until 15 minutes before the appointment, so the 24h cap
-  // never took effect.
-  if (expiry.getTime() < now.getTime() + 15 * 60 * 1000) {
-    expiry = new Date(
-      Math.max(start.getTime() - 15 * 60 * 1000, now.getTime() + 15 * 60 * 1000),
-    );
-  }
-  return expiry.toISOString();
-}
+const { holdExpiry } = require("./_booking/time");
 
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") return json(405, { error: "method_not_allowed" });
