@@ -770,6 +770,55 @@ async function sendReminderEmail({ appointment, items, portalUrl, to }) {
   }
 }
 
+// Same-day reminder: the cita is 1–3 hours away. Same content as the
+// 24-hour reminder (date/time, cash total, portal link), but worded
+// for today — and the change note reflects that the 24h self-service
+// window has already closed, so changes go through the centro.
+async function sendSameDayReminderEmail({ appointment, items, portalUrl, to }) {
+  try {
+    const resend = resendClient();
+    const when = `${formatDateEs(appointment.date)} a las ${formatTime12h(appointment.start_time.slice(0, 5))}`;
+    const totalLabel = appointment.total_is_estimate ? "Total estimado" : "Total";
+    await resend.emails.send({
+      from: FROM,
+      to,
+      reply_to: OWNER_EMAIL,
+      subject: `Tu cita es hoy — ${appointment.reference_code}`,
+      html: emailShell({
+        preheader: "Te recordamos tu cita de hoy y lo que debes pagar en el centro.",
+        title: "Tu cita es hoy",
+        body:
+          emailParagraph("Hola,") +
+          emailParagraph(`Te recordamos que tu cita en el ${CLINIC_NAME} es hoy:`) +
+          emailDetails(appointmentDetailsRows({ appointment, items, when, totalLabel })) +
+          emailButton("Ver mi cita", portalUrl) +
+          emailParagraph(
+            "Si necesitas cambiar o cancelar, llámanos o responde a este correo.",
+          ),
+      }),
+      text: [
+        `Hola,`,
+        ``,
+        `Te recordamos que tu cita en ${CLINIC_NAME} es hoy:`,
+        ``,
+        `Referencia: ${appointment.reference_code}`,
+        `Fecha: ${when}`,
+        `Servicios:`,
+        itemsListText(items),
+        ...promoTextLines(appointment),
+        `${totalLabel}: ${formatPrice(appointment.total_price)}`,
+        `A pagar en el centro: ${formatPrice(appointment.total_price)} (efectivo)`,
+        ``,
+        `Si necesitas cambiar o cancelar, llámanos o responde a este correo.`,
+      ].join("\n"),
+    });
+    return true;
+  } catch (e) {
+    console.error("same-day reminder email failed", e);
+    return false;
+  }
+}
+
 // Clinic notification: the patient cancelled from her email link or
 // her account. Never throws — returns a boolean.
 async function sendCancellationNotice({ appointment, when, panelUrl }) {
@@ -1002,6 +1051,7 @@ module.exports = {
   sendConfirmationRequestEmail,
   sendRescheduleConfirmationEmail,
   sendReminderEmail,
+  sendSameDayReminderEmail,
   sendCancellationNotice,
   sendRescheduleNotice,
   sendReviewRequestEmail,
