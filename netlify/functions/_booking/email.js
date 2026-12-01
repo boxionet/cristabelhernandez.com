@@ -660,6 +660,68 @@ async function sendConfirmationRequestEmail({ appointment, items, confirmUrl, po
   }
 }
 
+// The Dra moved a cita to a new date/time: the patient gets the new
+// date and a confirmation link for it. The cita goes back to
+// 'pendiente', so the link is how the patient confirms the new slot
+// herself; the Dra can also confirm it from the Panel. No calendar
+// invite — the booking is not confirmed until someone confirms it.
+// Unlike a por_confirmar hold, a pendiente cita is never auto-purged
+// by the sweep, so the email does not claim the slot is released.
+async function sendRescheduleConfirmationEmail({ appointment, items, confirmUrl, portalUrl, to }) {
+  try {
+    const resend = resendClient();
+    const when = `${formatDateEs(appointment.date)} a las ${formatTime12h(appointment.start_time.slice(0, 5))}`;
+    const totalLabel = appointment.total_is_estimate ? "Total estimado" : "Total";
+    const deadline = appointment.confirmation_expires_at
+      ? formatExpiryEs(appointment.confirmation_expires_at)
+      : null;
+    await resend.emails.send({
+      from: FROM,
+      to,
+      reply_to: OWNER_EMAIL,
+      subject: `Tu cita cambió de fecha — ${appointment.reference_code}`,
+      html: emailShell({
+        preheader: "Te movimos la cita — confírmala con un toque.",
+        title: "Tu cita cambió de fecha",
+        body:
+          emailParagraph("Hola,") +
+          emailParagraph(
+            `Tu cita en el ${CLINIC_NAME} cambió de fecha. La nueva fecha es el <strong>${escapeHtml(when)}</strong>. Por favor confírmala con un toque.` +
+              (deadline
+                ? ` Tienes hasta el <strong>${escapeHtml(deadline)}</strong> para confirmarla desde este correo.`
+                : ""),
+          ) +
+          emailButton("Confirmar nueva fecha", confirmUrl) +
+          emailDetails(appointmentDetailsRows({ appointment, items, when, totalLabel })) +
+          emailParagraph(
+            `Puedes ver y administrar tus citas en ${emailLink(portalUrl, "Mi Cuenta")}.`,
+          ),
+      }),
+      text: [
+        `Hola,`,
+        ``,
+        `Tu cita en ${CLINIC_NAME} cambió de fecha. La nueva fecha es el ${when}. Por favor confírmala en este enlace:` +
+          (deadline ? ` Tienes hasta el ${deadline} para confirmarla desde este correo.` : ""),
+        `${confirmUrl}`,
+        ``,
+        `Referencia: ${appointment.reference_code}`,
+        `Fecha: ${when}`,
+        `Servicios:`,
+        itemsListText(items),
+        ...promoTextLines(appointment),
+        `${totalLabel}: ${formatPrice(appointment.total_price)}`,
+        `A pagar en el centro: ${formatPrice(appointment.total_price)} (efectivo)`,
+        ``,
+        `Puedes ver y administrar tus citas en: ${portalUrl}`,
+      ].join("\n"),
+    });
+    return true;
+  } catch (e) {
+    console.error("reschedule-confirmation email failed", e);
+    return false;
+  }
+}
+
 // 24-hour reminder (plan §5): date/time, the cash total due at the
 // centro, and the portal link to manage the cita.
 async function sendReminderEmail({ appointment, items, portalUrl, to }) {
@@ -704,6 +766,55 @@ async function sendReminderEmail({ appointment, items, portalUrl, to }) {
     return true;
   } catch (e) {
     console.error("reminder email failed", e);
+    return false;
+  }
+}
+
+// Same-day reminder: the cita is 1–3 hours away. Same content as the
+// 24-hour reminder (date/time, cash total, portal link), but worded
+// for today — and the change note reflects that the 24h self-service
+// window has already closed, so changes go through the centro.
+async function sendSameDayReminderEmail({ appointment, items, portalUrl, to }) {
+  try {
+    const resend = resendClient();
+    const when = `${formatDateEs(appointment.date)} a las ${formatTime12h(appointment.start_time.slice(0, 5))}`;
+    const totalLabel = appointment.total_is_estimate ? "Total estimado" : "Total";
+    await resend.emails.send({
+      from: FROM,
+      to,
+      reply_to: OWNER_EMAIL,
+      subject: `Tu cita es hoy — ${appointment.reference_code}`,
+      html: emailShell({
+        preheader: "Te recordamos tu cita de hoy y lo que debes pagar en el centro.",
+        title: "Tu cita es hoy",
+        body:
+          emailParagraph("Hola,") +
+          emailParagraph(`Te recordamos que tu cita en el ${CLINIC_NAME} es hoy:`) +
+          emailDetails(appointmentDetailsRows({ appointment, items, when, totalLabel })) +
+          emailButton("Ver mi cita", portalUrl) +
+          emailParagraph(
+            "Si necesitas cambiar o cancelar, llámanos o responde a este correo.",
+          ),
+      }),
+      text: [
+        `Hola,`,
+        ``,
+        `Te recordamos que tu cita en ${CLINIC_NAME} es hoy:`,
+        ``,
+        `Referencia: ${appointment.reference_code}`,
+        `Fecha: ${when}`,
+        `Servicios:`,
+        itemsListText(items),
+        ...promoTextLines(appointment),
+        `${totalLabel}: ${formatPrice(appointment.total_price)}`,
+        `A pagar en el centro: ${formatPrice(appointment.total_price)} (efectivo)`,
+        ``,
+        `Si necesitas cambiar o cancelar, llámanos o responde a este correo.`,
+      ].join("\n"),
+    });
+    return true;
+  } catch (e) {
+    console.error("same-day reminder email failed", e);
     return false;
   }
 }
@@ -938,7 +1049,9 @@ module.exports = {
   sendApprovalEmail,
   sendRejectionEmail,
   sendConfirmationRequestEmail,
+  sendRescheduleConfirmationEmail,
   sendReminderEmail,
+  sendSameDayReminderEmail,
   sendCancellationNotice,
   sendRescheduleNotice,
   sendReviewRequestEmail,
