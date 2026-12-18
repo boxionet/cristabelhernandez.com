@@ -63,23 +63,21 @@ function emailButton(label, href) {
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:28px 0;"><tr><td align="center" bgcolor="${SAGE_DARK}" style="border-radius:8px;background:${SAGE_DARK};"><a href="${href}" style="display:block;padding:15px 20px;font-family:${SANS};font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:8px;">${label}</a></td></tr></table>`;
 }
 
-// Big full-width action buttons (24h confirmation email). Same
-// structure as emailButton — which renders full-width in Gmail —
-// with larger padding/font and, for the cancel variant, an outline
-// style. The table AND the cell both carry width="100%": the
-// Gmail iOS app shrank the first version to its content (~70% wide,
-// Dec 18, 2026) while Chromium rendered it full-width, and the
-// duplicated width is what keeps it full-width there.
+// Full-width action buttons (24h confirmation email). Gmail's iOS app
+// shrinks width="100%" tables to their content, so these use a plain
+// block <div> instead — the div stretches to the full content width
+// (verified Dec 18, 2026: the div variant rendered full-width in the
+// Gmail app while every table variant shrank). Sized like the standard
+// emailButton (15px padding, 16px font).
 function emailBigButton(label, href, variant, margin) {
   const confirm = variant !== "cancel";
-  const cellStyle = confirm
-    ? `border-radius:14px;background:${SAGE_DARK};`
-    : "border:2px solid #f3c1c1;border-radius:14px;background:#ffffff;";
+  const divStyle = confirm
+    ? `background:${SAGE_DARK};border-radius:8px;`
+    : "border:2px solid #f3c1c1;border-radius:8px;background:#ffffff;";
   const linkStyle = confirm
-    ? `display:block;padding:20px 20px;font-family:${SANS};font-size:19px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:14px;`
-    : `display:block;padding:19px 20px;font-family:${SANS};font-size:19px;font-weight:bold;color:#b91c1c;text-decoration:none;border-radius:14px;`;
-  const bg = confirm ? ` bgcolor="${SAGE_DARK}"` : "";
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:${margin};"><tr><td width="100%" align="center"${bg} style="${cellStyle}"><a href="${href}" style="${linkStyle}">${label}</a></td></tr></table>`;
+    ? `display:block;padding:15px 20px;font-family:${SANS};font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;text-align:center;`
+    : `display:block;padding:14px 20px;font-family:${SANS};font-size:16px;font-weight:bold;color:#b91c1c;text-decoration:none;text-align:center;`;
+  return `<div style="${divStyle}margin:${margin};"><a href="${href}" style="${linkStyle}">${label}</a></div>`;
 }
 
 function emailDetails(rows) {
