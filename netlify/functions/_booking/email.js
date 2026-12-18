@@ -55,6 +55,17 @@ function emailParagraph(text) {
   return `<p style="margin:0 0 14px;">${text}</p>`;
 }
 
+// Patient's first name for the greeting ("Hola, Luis,"). From the
+// verified patient record (patients.full_name) or the guest name on
+// the appointment; "" when unknown. Callers escape it for HTML.
+function patientFirstName(appointment) {
+  const full =
+    (appointment.patients && appointment.patients.full_name) ||
+    appointment.guest_name ||
+    "";
+  return full.trim().split(/\s+/)[0] || "";
+}
+
 function emailLink(href, text) {
   return `<a href="${href}" style="color:${LINK};">${text}</a>`;
 }
@@ -829,6 +840,9 @@ async function sendReminderEmail({ appointment, items, portalUrl, confirmUrl, ca
     const summary = `Cita — ${CLINIC_NAME}`;
     const ics = buildIcs({ appointment, summary });
     const gcal = googleCalendarUrl({ appointment, summary });
+    const firstName = patientFirstName(appointment);
+    const greetingHtml = firstName ? `Hola, ${escapeHtml(firstName)},` : "Hola,";
+    const greetingText = firstName ? `Hola, ${firstName},` : "Hola,";
     const bigConfirmButton = emailBigButton("✓&nbsp; Confirmar cita", confirmUrl, "confirm", "14px 0 0");
     const bigCancelButton = emailBigButton("✕&nbsp; Cancelar cita", cancelUrl, "cancel", "14px 0 0");
     const directionsBlock =
@@ -855,6 +869,7 @@ async function sendReminderEmail({ appointment, items, portalUrl, confirmUrl, ca
         title: "Te recordamos tu cita",
         compact: true,
         body:
+          emailParagraph(greetingHtml) +
           emailParagraph(`Tu cita es <strong>mañana, ${when}</strong>. Confírmanos que vienes con un toque:`) +
           bigConfirmButton +
           bigCancelButton +
@@ -872,7 +887,7 @@ async function sendReminderEmail({ appointment, items, portalUrl, confirmUrl, ca
           secondaryLinks,
       }),
       text: [
-        `Hola,`,
+        greetingText,
         ``,
         `Tu cita es mañana, ${when}. Confírmanos que vienes con un toque:`,
         ``,
@@ -925,6 +940,9 @@ async function sendSameDayReminderEmail({ appointment, items, portalUrl, to }) {
     const resend = resendClient();
     const when = `${formatDateEs(appointment.date)} a las ${formatTime12h(appointment.start_time.slice(0, 5))}`;
     const totalLabel = appointment.total_is_estimate ? "Total estimado" : "Total";
+    const firstName = patientFirstName(appointment);
+    const greetingHtml = firstName ? `Hola, ${escapeHtml(firstName)},` : "Hola,";
+    const greetingText = firstName ? `Hola, ${firstName},` : "Hola,";
     await resend.emails.send({
       from: FROM,
       to,
@@ -934,16 +952,16 @@ async function sendSameDayReminderEmail({ appointment, items, portalUrl, to }) {
         preheader: "Te recordamos tu cita de hoy y lo que debes pagar en el centro.",
         title: "Tu cita es hoy",
         body:
-          emailParagraph("Hola,") +
+          emailParagraph(greetingHtml) +
           emailParagraph(`Te recordamos que tu cita en el ${CLINIC_NAME} es hoy:`) +
-          emailDetails(appointmentDetailsRows({ appointment, items, when, totalLabel })) +
+          emailDetails(appointmentDetailsRows({ appointment, items, when, totalLabel, payNote: "efectivo o transferencia" })) +
           emailButton("Ver mi cita", portalUrl) +
           emailParagraph(
             "Si necesitas cambiar o cancelar, llámanos o responde a este correo.",
           ),
       }),
       text: [
-        `Hola,`,
+        greetingText,
         ``,
         `Te recordamos que tu cita en ${CLINIC_NAME} es hoy:`,
         ``,
@@ -953,7 +971,7 @@ async function sendSameDayReminderEmail({ appointment, items, portalUrl, to }) {
         itemsListText(items),
         ...promoTextLines(appointment),
         `${totalLabel}: ${formatPrice(appointment.total_price)}`,
-        `A pagar en el centro: ${formatPrice(appointment.total_price)} (efectivo)`,
+        `A pagar en el centro: ${formatPrice(appointment.total_price)} (efectivo o transferencia)`,
         ``,
         `Si necesitas cambiar o cancelar, llámanos o responde a este correo.`,
       ].join("\n"),

@@ -27,7 +27,7 @@ exports.handler = async (event) => {
       const to = new Date(now + toHours * 60 * 60 * 1000).toISOString();
       const { data: rows, error } = await supabase
         .from("appointments")
-        .select("*, appointment_services(*), patients(email)")
+        .select("*, appointment_services(*), patients(full_name,email)")
         .eq("status", "confirmada")
         .is(flagColumn, null)
         .gte("starts_at", from)
