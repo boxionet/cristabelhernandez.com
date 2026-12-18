@@ -63,6 +63,25 @@ function emailButton(label, href) {
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:28px 0;"><tr><td align="center" bgcolor="${SAGE_DARK}" style="border-radius:8px;background:${SAGE_DARK};"><a href="${href}" style="display:block;padding:15px 20px;font-family:${SANS};font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:8px;">${label}</a></td></tr></table>`;
 }
 
+// Big full-width action buttons (24h confirmation email). Same
+// structure as emailButton — which renders full-width in Gmail —
+// with larger padding/font and, for the cancel variant, an outline
+// style. The table AND the cell both carry width="100%": the
+// Gmail iOS app shrank the first version to its content (~70% wide,
+// Dec 18, 2026) while Chromium rendered it full-width, and the
+// duplicated width is what keeps it full-width there.
+function emailBigButton(label, href, variant, margin) {
+  const confirm = variant !== "cancel";
+  const cellStyle = confirm
+    ? `border-radius:14px;background:${SAGE_DARK};`
+    : "border:2px solid #f3c1c1;border-radius:14px;background:#ffffff;";
+  const linkStyle = confirm
+    ? `display:block;padding:20px 20px;font-family:${SANS};font-size:19px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:14px;`
+    : `display:block;padding:19px 20px;font-family:${SANS};font-size:19px;font-weight:bold;color:#b91c1c;text-decoration:none;border-radius:14px;`;
+  const bg = confirm ? ` bgcolor="${SAGE_DARK}"` : "";
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:${margin};"><tr><td width="100%" align="center"${bg} style="${cellStyle}"><a href="${href}" style="${linkStyle}">${label}</a></td></tr></table>`;
+}
+
 function emailDetails(rows) {
   const trs = rows
     .map(
@@ -812,8 +831,8 @@ async function sendReminderEmail({ appointment, items, portalUrl, confirmUrl, ca
     const summary = `Cita — ${CLINIC_NAME}`;
     const ics = buildIcs({ appointment, summary });
     const gcal = googleCalendarUrl({ appointment, summary });
-    const bigConfirmButton = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0;"><tr><td align="center" bgcolor="${SAGE_DARK}" style="border-radius:14px;background:${SAGE_DARK};"><a href="${confirmUrl}" style="display:block;padding:20px 20px;font-family:${SANS};font-size:19px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:14px;">✓&nbsp; Confirmar cita</a></td></tr></table>`;
-    const bigCancelButton = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:14px 0 0;"><tr><td align="center" style="border:2px solid #f3c1c1;border-radius:14px;background:#ffffff;"><a href="${cancelUrl}" style="display:block;padding:19px 20px;font-family:${SANS};font-size:19px;font-weight:bold;color:#b91c1c;text-decoration:none;border-radius:14px;">✕&nbsp; Cancelar cita</a></td></tr></table>`;
+    const bigConfirmButton = emailBigButton("✓&nbsp; Confirmar cita", confirmUrl, "confirm", "14px 0 0");
+    const bigCancelButton = emailBigButton("✕&nbsp; Cancelar cita", cancelUrl, "cancel", "14px 0 0");
     const directionsBlock =
       `<p style="font-family:${SANS};font-size:12px;font-weight:bold;letter-spacing:2px;color:${MUTED};margin:0 0 6px;">CÓMO LLEGAR</p>` +
       `<p style="font-family:${SANS};font-size:15px;line-height:1.6;color:${BODY};margin:0 0 4px;">Calle Beller No. 129, Plaza Metropolis, 2do Nivel — Puerto Plata</p>` +
@@ -834,7 +853,7 @@ async function sendReminderEmail({ appointment, items, portalUrl, confirmUrl, ca
       reply_to: OWNER_EMAIL,
       subject: `Recordatorio de tu cita — ${appointment.reference_code}`,
       html: emailShell({
-        preheader: "Tu cita es mañana. Confirma o cancela con un toque.",
+        preheader: "Te recordamos tu cita y lo que debes pagar en el centro.",
         title: "Te recordamos tu cita",
         compact: true,
         body:
