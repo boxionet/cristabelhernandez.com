@@ -22,6 +22,10 @@ const CLINIC_ADDRESS = "Calle Beller No. 129, Plaza Metropolis 2do Nivel, Puerto
 const CLINIC_PHONE = "(829) 316-3313";
 const MAP_LINK =
   "https://www.google.com/maps/place/Dra.+Cristabel+Hern%C3%A1ndez+-+Medicina+Est%C3%A9tica,+regenerativa+y+antienvejecimiento/@19.7948341,-70.6881958,678m/data=!3m1!1e3!4m6!3m5!1s0x8eb1ef32ad8b0575:0x38e44379a6429fa7!8m2!3d19.7946178!4d-70.6871262!16s%2Fg%2F11zgy_vn4p?entry=ttu&g_ep=EgoyMDI2MTEwMy4wIKXMDSoASAFQAw%3D%3D";
+// Apple Maps link for the same place (used by the /como-llegar
+// redirect for iPhones, and by the confirmation email's directions).
+const APPLE_MAPS_URL =
+  "https://maps.apple.com/?q=Calle+Beller+No.+129,+Plaza+Metropolis,+Puerto+Plata&ll=19.7946178,-70.6871262";
 // The clinic's Google review form (from the owner's review
 // solicitation link) — the button in the review-request email.
 const GOOGLE_REVIEW_URL =
@@ -69,18 +73,22 @@ function emailDetails(rows) {
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-top:1px solid ${RULE};border-bottom:1px solid ${RULE};margin:24px 0;padding:6px 0;"><tr><td style="padding:10px 0;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">${trs}</table></td></tr></table>`;
 }
 
-function emailShell({ preheader, title, body, staff }) {
+function emailShell({ preheader, title, body, staff, compact }) {
   const footerNote = staff
     ? "Aviso automático del sistema de reservas."
     : "Responde a este correo si necesitas ayuda.";
+  // Compact variant (24h confirmation email): tighter padding and a
+  // slightly smaller headline, matching the approved design.
+  const pad = compact ? "32px 24px 0" : "40px 32px 0";
+  const h1Size = compact ? 28 : 30;
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head>
 <body style="margin:0;padding:0;background:#ffffff;">
 <div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;color:#ffffff;">${preheader}</div>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#ffffff;margin:0;padding:0;"><tr><td align="center" style="padding:0;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:600px;max-width:600px;background:#ffffff;">
-<tr><td style="padding:40px 32px 0;">
+<tr><td style="padding:${pad};">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="64"><tr><td style="border:1px solid ${RULE};border-radius:12px;padding:9px;"><img src="${ICON_URL}" width="44" height="44" alt="${CLINIC_NAME}" style="display:block;border:0;width:44px;height:44px;font-size:11px;line-height:1.2;color:${MUTED};"></td></tr></table>
-<h1 style="font-family:${SANS};font-size:30px;line-height:1.25;font-weight:bold;color:${INK};margin:28px 0 16px;">${title}</h1>
+<h1 style="font-family:${SANS};font-size:${h1Size}px;line-height:1.25;font-weight:bold;color:${INK};margin:28px 0 16px;">${title}</h1>
 <div style="font-family:${SANS};font-size:16px;line-height:1.65;color:${BODY};">${body}</div>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td style="border-top:1px solid ${RULE};margin-top:40px;padding-top:20px;font-family:${SANS};font-size:13px;line-height:1.7;color:${FAINT};">
 ${CLINIC_NAME}, <a href="${MAP_LINK}" style="color:${LINK};">Calle Beller No. 129, Plaza Metropolis 2do Nivel</a>, Puerto Plata, República Dominicana &middot; ${CLINIC_PHONE}<br>${footerNote}
@@ -194,7 +202,12 @@ function resendClient() {
   return new Resend(process.env.RESEND_API_KEY);
 }
 
-function appointmentDetailsRows({ appointment, items, when, totalLabel, extra }) {
+function appointmentDetailsRows({ appointment, items, when, totalLabel, extra, payNote }) {
+  // payNote: how the patient pays at the centro. Most emails say
+  // "efectivo" (the booking flow is cash-only today); the 24h
+  // confirmation email says "efectivo o transferencia" per the
+  // approved design — if transfers become official, change the
+  // default here and the booking pages together.
   // Promo snapshot rows (migration 008): the subtotal and the
   // discount sit above the final total, exactly as the cart and the
   // Panel card show them. Absent when no code was applied.
@@ -219,7 +232,7 @@ function appointmentDetailsRows({ appointment, items, when, totalLabel, extra })
     ["Servicios", itemsListCell(items)],
     ...promoRows,
     [totalLabel, formatPrice(appointment.total_price)],
-    ["A pagar en el centro", `${formatPrice(appointment.total_price)} (efectivo)`],
+    ["A pagar en el centro", `${formatPrice(appointment.total_price)} (${payNote || "efectivo"})`],
     ...(extra || []),
   ];
 }
@@ -722,34 +735,134 @@ async function sendRescheduleConfirmationEmail({ appointment, items, confirmUrl,
   }
 }
 
-// 24-hour reminder (plan §5): date/time, the cash total due at the
-// centro, and the portal link to manage the cita.
-async function sendReminderEmail({ appointment, items, portalUrl, to }) {
+// The patient confirmed her attendance from the 24h confirmation
+// email (booking-attendance). The cita was already confirmada by the
+// Dra — this tells her the patient is really coming, so she knows
+// the slot is firm. Fires once: booking-attendance keys on
+// patient_confirmed_at, so a repeat click never re-emails. Never
+// throws.
+async function sendOwnerPatientConfirmedAlert({ appointment, items, panelUrl, patientName, patientEmail, patientPhone }) {
   try {
     const resend = resendClient();
     const when = `${formatDateEs(appointment.date)} a las ${formatTime12h(appointment.start_time.slice(0, 5))}`;
     const totalLabel = appointment.total_is_estimate ? "Total estimado" : "Total";
+    const replyTo = patientEmail || OWNER_EMAIL;
+    const intro =
+      "El paciente confirmó que asistirá a su cita de mañana desde el correo de recordatorio. La cita sigue confirmada.";
+    const patientRows = [
+      ["Paciente", escapeHtml(patientName || "(ver en el Panel)")],
+      ...(patientEmail ? [["Correo", escapeHtml(patientEmail)]] : []),
+      ...(patientPhone ? [["Teléfono", escapeHtml(patientPhone)]] : []),
+    ];
+    const ownerText = [
+      intro,
+      ``,
+      `Referencia: ${appointment.reference_code}`,
+      `Fecha: ${when}`,
+      `Servicios:`,
+      itemsListText(items),
+      ...promoTextLines(appointment),
+      `${totalLabel}: ${formatPrice(appointment.total_price)} (a pagar en el centro, efectivo o transferencia)`,
+      ``,
+      `Paciente: ${patientName || "(ver en el Panel)"}`,
+      patientEmail ? `Correo: ${patientEmail}` : "",
+      patientPhone ? `Teléfono: ${patientPhone}` : "",
+      ``,
+      `Ver en el Panel: ${panelUrl}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
     await resend.emails.send({
+      from: FROM,
+      to: OWNER_EMAIL,
+      reply_to: replyTo,
+      subject: `El paciente confirmó su cita — ${appointment.reference_code}`,
+      html: emailShell({
+        preheader: "El paciente confirmó que asistirá a su cita de mañana.",
+        title: "Paciente confirmó su cita",
+        staff: true,
+        body:
+          emailParagraph(intro) +
+          emailDetails([...appointmentDetailsRows({ appointment, items, when, totalLabel, payNote: "efectivo o transferencia" }), ...patientRows]) +
+          emailButton("Ver en el Panel", panelUrl),
+      }),
+      text: ownerText,
+    });
+    return true;
+  } catch (e) {
+    console.error("owner patient-confirmed email failed", e);
+    return false;
+  }
+}
+
+// 24-hour confirmation email (Dec 2026 redesign, replaces the plain
+// 24h reminder): the patient confirms or cancels with one tap.
+// Layout is the approved design — headline + intro, then the two
+// big buttons FIRST (nothing else on the page looks like a button),
+// the details, a quiet Cómo llegar text block, and muted secondary
+// links. Confirm/cancel links carry the appointment's manage_token
+// (stable, never cleared) and are handled by booking-attendance.
+// The .ics is attached like in the approval email; the calendar line
+// says so instead of linking to a file that doesn't exist.
+async function sendReminderEmail({ appointment, items, portalUrl, confirmUrl, cancelUrl, directionsUrl, to }) {
+  try {
+    const resend = resendClient();
+    const when = `${formatDateEs(appointment.date)} a las ${formatTime12h(appointment.start_time.slice(0, 5))}`;
+    const totalLabel = appointment.total_is_estimate ? "Total estimado" : "Total";
+    const summary = `Cita — ${CLINIC_NAME}`;
+    const ics = buildIcs({ appointment, summary });
+    const gcal = googleCalendarUrl({ appointment, summary });
+    const bigConfirmButton = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0;"><tr><td align="center" bgcolor="${SAGE_DARK}" style="border-radius:14px;background:${SAGE_DARK};"><a href="${confirmUrl}" style="display:block;padding:20px 20px;font-family:${SANS};font-size:19px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:14px;">✓&nbsp; Confirmar cita</a></td></tr></table>`;
+    const bigCancelButton = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:14px 0 0;"><tr><td align="center" style="border:2px solid #f3c1c1;border-radius:14px;background:#ffffff;"><a href="${cancelUrl}" style="display:block;padding:19px 20px;font-family:${SANS};font-size:19px;font-weight:bold;color:#b91c1c;text-decoration:none;border-radius:14px;">✕&nbsp; Cancelar cita</a></td></tr></table>`;
+    const directionsBlock =
+      `<p style="font-family:${SANS};font-size:12px;font-weight:bold;letter-spacing:2px;color:${MUTED};margin:0 0 6px;">CÓMO LLEGAR</p>` +
+      `<p style="font-family:${SANS};font-size:15px;line-height:1.6;color:${BODY};margin:0 0 4px;">Calle Beller No. 129, Plaza Metropolis, 2do Nivel — Puerto Plata</p>` +
+      `<p style="font-family:${SANS};font-size:15px;line-height:1.6;color:${BODY};margin:0;">${emailLink(directionsUrl, "Cómo llegar en Google Maps o Apple Maps →")}</p>` +
+      `<p style="font-family:${SANS};font-size:14px;line-height:1.6;color:${MUTED};margin:10px 0 0;">¿Te perdiste en el camino? <a href="tel:+18293163313" style="color:${LINK};">Llámanos: (829) 316-3313</a></p>`;
+    const secondaryLinks =
+      `<p style="font-family:${SANS};font-size:14px;line-height:1.8;color:${MUTED};margin:28px 0 0;">Agregar al calendario: ${emailLink(gcal, "Google Calendar")} · Apple / Outlook (archivo .ics adjunto)<br>` +
+      `<a href="https://wa.me/18293163313?text=${encodeURIComponent(`Hola, tengo una cita mañana (${appointment.reference_code}) y quiero consultar algo.`)}" style="color:${MUTED};">¿Tienes una pregunta? Escríbenos por WhatsApp</a><br>` +
+      `<a href="${portalUrl}" style="color:${MUTED};">¿Necesitas otra fecha? Vuelve a agendar</a></p>`;
+    // The Resend SDK does NOT throw on a 401/validation error — it
+    // returns { data: null, error }. Without this check the caller
+    // (booking-reminders) would stamp reminder_sent_at on a send
+    // that never went out, and the patient would never get the
+    // confirmation email. Same pattern as sendPatientVerificationEmail.
+    const { data, error } = await resend.emails.send({
       from: FROM,
       to,
       reply_to: OWNER_EMAIL,
       subject: `Recordatorio de tu cita — ${appointment.reference_code}`,
       html: emailShell({
-        preheader: "Te recordamos tu cita y lo que debes pagar en el centro.",
+        preheader: "Tu cita es mañana. Confirma o cancela con un toque.",
         title: "Te recordamos tu cita",
+        compact: true,
         body:
-          emailParagraph("Hola,") +
-          emailParagraph(`Te recordamos tu cita en el ${CLINIC_NAME}:`) +
-          emailDetails(appointmentDetailsRows({ appointment, items, when, totalLabel })) +
-          emailButton("Ver mi cita", portalUrl) +
-          emailParagraph(
-            "Si necesitas cambiar o cancelar, hazlo desde tu cuenta. Recuerda que los cambios desde la cuenta están disponibles hasta 24 horas antes; después de eso, llámanos o responde a este correo.",
-          ),
+          emailParagraph(`Tu cita es <strong>mañana, ${when}</strong>. Confírmanos que vienes con un toque:`) +
+          bigConfirmButton +
+          bigCancelButton +
+          `<p style="font-family:${SANS};font-size:14px;line-height:1.6;color:${MUTED};margin:16px 0 0;">Si no puedes venir, cancela con tiempo para que otra paciente pueda tomar tu lugar. Si no confirmas, tu cita sigue reservada.</p>` +
+          emailDetails(
+            appointmentDetailsRows({
+              appointment,
+              items,
+              when,
+              totalLabel,
+              payNote: "efectivo o transferencia",
+            }),
+          ) +
+          directionsBlock +
+          secondaryLinks,
       }),
       text: [
         `Hola,`,
         ``,
-        `Te recordamos tu cita en ${CLINIC_NAME}:`,
+        `Tu cita es mañana, ${when}. Confírmanos que vienes con un toque:`,
+        ``,
+        `Confirmar cita: ${confirmUrl}`,
+        `Cancelar cita: ${cancelUrl}`,
+        ``,
+        `Si no puedes venir, cancela con tiempo para que otra paciente pueda tomar tu lugar. Si no confirmas, tu cita sigue reservada.`,
         ``,
         `Referencia: ${appointment.reference_code}`,
         `Fecha: ${when}`,
@@ -757,12 +870,28 @@ async function sendReminderEmail({ appointment, items, portalUrl, to }) {
         itemsListText(items),
         ...promoTextLines(appointment),
         `${totalLabel}: ${formatPrice(appointment.total_price)}`,
-        `A pagar en el centro: ${formatPrice(appointment.total_price)} (efectivo)`,
+        `A pagar en el centro: ${formatPrice(appointment.total_price)} (efectivo o transferencia)`,
         ``,
-        `Si necesitas cambiar o cancelar, hazlo desde tu cuenta: ${portalUrl}`,
-        `Recuerda que los cambios desde la cuenta están disponibles hasta 24 horas antes; después de eso, llámanos o responde a este correo.`,
+        `CÓMO LLEGAR`,
+        `Calle Beller No. 129, Plaza Metropolis, 2do Nivel — Puerto Plata`,
+        `Cómo llegar en Google Maps o Apple Maps: ${directionsUrl}`,
+        `¿Te perdiste en el camino? Llámanos: (829) 316-3313`,
+        ``,
+        `Agregar al calendario: ${gcal} (también adjuntamos un archivo .ics)`,
+        `¿Tienes una pregunta? Escríbenos por WhatsApp: https://wa.me/18293163313`,
+        `¿Necesitas otra fecha? Vuelve a agendar: ${portalUrl}`,
       ].join("\n"),
+      attachments: [
+        {
+          filename: `cita-${appointment.reference_code}.ics`,
+          content: Buffer.from(ics).toString("base64"),
+        },
+      ],
     });
+    if (error || !data) {
+      console.error("reminder email failed", error || "no data returned");
+      return false;
+    }
     return true;
   } catch (e) {
     console.error("reminder email failed", e);
@@ -1034,6 +1163,9 @@ module.exports = {
   FROM,
   CLINIC_NAME,
   CLINIC_PHONE,
+  MAP_LINK,
+  APPLE_MAPS_URL,
+  ICON_URL,
   formatPrice,
   escapeHtml,
   emailShell,
@@ -1043,6 +1175,7 @@ module.exports = {
   emailDetails,
   sendOwnerBookingAlert,
   sendOwnerManualConfirmAlert,
+  sendOwnerPatientConfirmedAlert,
   sendOwnerExpiredHoldsDigest,
   sendOwnerServicesChangeAlert,
   sendPatientVerificationEmail,

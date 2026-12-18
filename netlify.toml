@@ -28,6 +28,14 @@
   to = "/?utm_source=qr_code&utm_medium=print&utm_campaign=business_card"
   status = 302
 
+# "Cómo llegar" — one smart directions link for the reminder emails.
+# A 200 rewrite (not a redirect) keeps the clean URL while the
+# function 302s to Apple Maps on iPhone/iPad, Google Maps otherwise.
+[[redirects]]
+  from = "/como-llegar"
+  to = "/.netlify/functions/como-llegar"
+  status = 200
+
 # Booking app (app/): SPA fallback for the two gated areas only.
 # The React app is built into public/app by the root build (build:app).
 [[redirects]]
