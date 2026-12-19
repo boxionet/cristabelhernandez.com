@@ -870,7 +870,7 @@ async function sendReminderEmail({ appointment, items, portalUrl, confirmUrl, ca
         compact: true,
         body:
           emailParagraph(greetingHtml) +
-          emailParagraph(`Tu cita es <strong>mañana, ${when}</strong>. Confírmanos que vienes con un toque:`) +
+          emailParagraph(`Tu cita es <strong>mañana, ${when}</strong>. Confírmanos que vienes:`) +
           bigConfirmButton +
           bigCancelButton +
           `<p style="font-family:${SANS};font-size:14px;line-height:1.6;color:${MUTED};margin:16px 0 0;">Si no puedes venir, cancela con tiempo para que otro paciente pueda tomar tu lugar. Si no confirmas, tu cita sigue reservada.</p>` +
@@ -889,7 +889,7 @@ async function sendReminderEmail({ appointment, items, portalUrl, confirmUrl, ca
       text: [
         greetingText,
         ``,
-        `Tu cita es mañana, ${when}. Confírmanos que vienes con un toque:`,
+        `Tu cita es mañana, ${when}. Confírmanos que vienes:`,
         ``,
         `Confirmar cita: ${confirmUrl}`,
         `Cancelar cita: ${cancelUrl}`,
