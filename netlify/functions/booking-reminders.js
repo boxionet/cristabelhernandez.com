@@ -15,7 +15,9 @@ exports.handler = async (event) => {
   try {
     const supabase = serviceClient();
     const now = Date.now();
-    const portalUrl = `${siteOrigin(event)}/mi-cuenta/`;
+    const origin = siteOrigin(event);
+    const portalUrl = `${origin}/mi-cuenta/`;
+    const directionsUrl = `${origin}/como-llegar`;
 
     // Approval model: only Dra-approved ('confirmada') citas are
     // reminded. A 'pendiente' request is not a booking yet — reminding
@@ -25,7 +27,7 @@ exports.handler = async (event) => {
       const to = new Date(now + toHours * 60 * 60 * 1000).toISOString();
       const { data: rows, error } = await supabase
         .from("appointments")
-        .select("*, appointment_services(*), patients(email)")
+        .select("*, appointment_services(*), patients(full_name,email)")
         .eq("status", "confirmada")
         .is(flagColumn, null)
         .gte("starts_at", from)
@@ -53,12 +55,26 @@ exports.handler = async (event) => {
     }
 
     // The 24h window runs first, so a same-day failure (e.g. the
-    // migration not applied yet) can never block it.
+    // migration not applied yet) can never block it. The 24h email is
+    // the confirmation email (Dec 2026): its buttons carry the
+    // appointment's manage_token, handled by booking-attendance.
     const day = await runWindow({
       fromHours: 23,
       toHours: 25,
       flagColumn: "reminder_sent_at",
-      send: sendReminderEmail,
+      send: async (args) => {
+        const appt = args.appointment;
+        if (!appt.manage_token) {
+          console.error("24h reminder skipped: no manage_token", appt.id);
+          return false;
+        }
+        return sendReminderEmail({
+          ...args,
+          confirmUrl: `${origin}/.netlify/functions/booking-attendance?token=${appt.manage_token}&action=confirm`,
+          cancelUrl: `${origin}/.netlify/functions/booking-attendance?token=${appt.manage_token}&action=cancel`,
+          directionsUrl,
+        });
+      },
     });
     const sameDay = await runWindow({
       fromHours: 1,
