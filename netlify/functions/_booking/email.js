@@ -55,7 +55,7 @@ function emailParagraph(text) {
   return `<p style="margin:0 0 14px;">${text}</p>`;
 }
 
-// Patient's first name for the greeting ("Hola, Luis,"). From the
+// Patient's first name for the greeting ("Hola Luis,"). From the
 // verified patient record (patients.full_name) or the guest name on
 // the appointment; "" when unknown. Callers escape it for HTML.
 function patientFirstName(appointment) {
@@ -841,8 +841,8 @@ async function sendReminderEmail({ appointment, items, portalUrl, confirmUrl, ca
     const ics = buildIcs({ appointment, summary });
     const gcal = googleCalendarUrl({ appointment, summary });
     const firstName = patientFirstName(appointment);
-    const greetingHtml = firstName ? `Hola, ${escapeHtml(firstName)},` : "Hola,";
-    const greetingText = firstName ? `Hola, ${firstName},` : "Hola,";
+    const greetingHtml = firstName ? `Hola ${escapeHtml(firstName)},` : "Hola,";
+    const greetingText = firstName ? `Hola ${firstName},` : "Hola,";
     const bigConfirmButton = emailBigButton("✓&nbsp; Confirmar cita", confirmUrl, "confirm", "14px 0 0");
     const bigCancelButton = emailBigButton("✕&nbsp; Cancelar cita", cancelUrl, "cancel", "14px 0 0");
     const directionsBlock =
@@ -941,8 +941,8 @@ async function sendSameDayReminderEmail({ appointment, items, portalUrl, to }) {
     const when = `${formatDateEs(appointment.date)} a las ${formatTime12h(appointment.start_time.slice(0, 5))}`;
     const totalLabel = appointment.total_is_estimate ? "Total estimado" : "Total";
     const firstName = patientFirstName(appointment);
-    const greetingHtml = firstName ? `Hola, ${escapeHtml(firstName)},` : "Hola,";
-    const greetingText = firstName ? `Hola, ${firstName},` : "Hola,";
+    const greetingHtml = firstName ? `Hola ${escapeHtml(firstName)},` : "Hola,";
+    const greetingText = firstName ? `Hola ${firstName},` : "Hola,";
     await resend.emails.send({
       from: FROM,
       to,
