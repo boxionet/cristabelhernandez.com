@@ -873,7 +873,7 @@ async function sendReminderEmail({ appointment, items, portalUrl, confirmUrl, ca
           emailParagraph(`Tu cita es <strong>mañana, ${when}</strong>. Confírmanos que vienes con un toque:`) +
           bigConfirmButton +
           bigCancelButton +
-          `<p style="font-family:${SANS};font-size:14px;line-height:1.6;color:${MUTED};margin:16px 0 0;">Si no puedes venir, cancela con tiempo para que otra paciente pueda tomar tu lugar. Si no confirmas, tu cita sigue reservada.</p>` +
+          `<p style="font-family:${SANS};font-size:14px;line-height:1.6;color:${MUTED};margin:16px 0 0;">Si no puedes venir, cancela con tiempo para que otro paciente pueda tomar tu lugar. Si no confirmas, tu cita sigue reservada.</p>` +
           emailDetails(
             appointmentDetailsRows({
               appointment,
@@ -894,7 +894,7 @@ async function sendReminderEmail({ appointment, items, portalUrl, confirmUrl, ca
         `Confirmar cita: ${confirmUrl}`,
         `Cancelar cita: ${cancelUrl}`,
         ``,
-        `Si no puedes venir, cancela con tiempo para que otra paciente pueda tomar tu lugar. Si no confirmas, tu cita sigue reservada.`,
+        `Si no puedes venir, cancela con tiempo para que otro paciente pueda tomar tu lugar. Si no confirmas, tu cita sigue reservada.`,
         ``,
         `Referencia: ${appointment.reference_code}`,
         `Fecha: ${when}`,
@@ -988,19 +988,19 @@ async function sendSameDayReminderEmail({ appointment, items, portalUrl, to }) {
 async function sendCancellationNotice({ appointment, when, panelUrl }) {
   try {
     const resend = resendClient();
-    const line = `La paciente canceló su cita ${appointment.reference_code} (${when}) desde el enlace de su correo o su cuenta. El espacio quedó libre.`;
+    const line = `El paciente canceló su cita ${appointment.reference_code} (${when}) desde el enlace de su correo o su cuenta. El espacio quedó libre.`;
     await resend.emails.send({
       from: FROM,
       to: OWNER_EMAIL,
       reply_to: OWNER_EMAIL,
       subject: `Cita cancelada — ${appointment.reference_code}`,
       html: emailShell({
-        preheader: "La paciente canceló su cita — el espacio quedó libre.",
+        preheader: "El paciente canceló su cita — el espacio quedó libre.",
         title: "Cita cancelada",
         staff: true,
         body:
           emailParagraph(
-            `La paciente canceló su cita <strong>${escapeHtml(appointment.reference_code)}</strong> (${when}) desde el enlace de su correo o su cuenta. El espacio quedó libre.`,
+            `El paciente canceló su cita <strong>${escapeHtml(appointment.reference_code)}</strong> (${when}) desde el enlace de su correo o su cuenta. El espacio quedó libre.`,
           ) + emailButton("Ver en el Panel", panelUrl),
       }),
       text: `${line}\n\nVer en el Panel: ${panelUrl}`,

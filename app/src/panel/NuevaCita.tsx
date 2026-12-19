@@ -315,7 +315,7 @@ export default function NuevaCita() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="La paciente usa este correo para entrar a su cuenta"
+                placeholder="El paciente usa este correo para entrar a su cuenta"
               />
             </label>
           </div>

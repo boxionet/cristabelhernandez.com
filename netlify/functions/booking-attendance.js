@@ -231,7 +231,7 @@ exports.handler = async (event) => {
       origin,
       title: "Cita cancelada",
       heading: "Tu cita fue cancelada",
-      body: `<p style="margin:0 0 14px;">Cancelamos tu cita <strong>${ref}</strong> (${when}). El espacio quedó libre para otra paciente.</p><p style="margin:0 0 14px;">Si cambias de opinión, puedes reservar otra fecha.</p>`,
+      body: `<p style="margin:0 0 14px;">Cancelamos tu cita <strong>${ref}</strong> (${when}). El espacio quedó libre para otro paciente.</p><p style="margin:0 0 14px;">Si cambias de opinión, puedes reservar otra fecha.</p>`,
       button: pageButton("Reservar otra fecha", `${origin}/reservar`),
     });
     return respond("cancelled", ref, "cancelada", page);
