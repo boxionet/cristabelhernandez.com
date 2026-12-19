@@ -507,7 +507,7 @@ async function sendPatientVerificationEmail({ appointment, items, confirmUrl, po
       reply_to: OWNER_EMAIL,
       subject: `Verifica tu correo para tu cita — ${appointment.reference_code}`,
       html: emailShell({
-        preheader: "Verifica tu correo con un toque — tu cita pasará a confirmación por el centro.",
+        preheader: "Verifica tu correo — tu cita pasará a confirmación por el centro.",
         title: "Verifica tu correo",
         body:
           emailParagraph("Hola,") +
@@ -658,7 +658,7 @@ async function sendConfirmationRequestEmail({ appointment, items, confirmUrl, po
       reply_to: OWNER_EMAIL,
       subject: `Confirma tu cita — ${appointment.reference_code}`,
       html: emailShell({
-        preheader: "Registramos una cita para ti — confírmala con un toque.",
+        preheader: "Registramos una cita para ti — confírmala.",
         title: "Confirma tu cita",
         body:
           emailParagraph("Hola,") +
@@ -722,12 +722,12 @@ async function sendRescheduleConfirmationEmail({ appointment, items, confirmUrl,
       reply_to: OWNER_EMAIL,
       subject: `Tu cita cambió de fecha — ${appointment.reference_code}`,
       html: emailShell({
-        preheader: "Te movimos la cita — confírmala con un toque.",
+        preheader: "Te movimos la cita — confírmala.",
         title: "Tu cita cambió de fecha",
         body:
           emailParagraph("Hola,") +
           emailParagraph(
-            `Tu cita en el ${CLINIC_NAME} cambió de fecha. La nueva fecha es el <strong>${escapeHtml(when)}</strong>. Por favor confírmala con un toque.` +
+            `Tu cita en el ${CLINIC_NAME} cambió de fecha. La nueva fecha es el <strong>${escapeHtml(when)}</strong>. Por favor confírmala.` +
               (deadline
                 ? ` Tienes hasta el <strong>${escapeHtml(deadline)}</strong> para confirmarla desde este correo.`
                 : ""),
