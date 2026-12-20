@@ -533,6 +533,115 @@ async function sendPatientVerificationEmail({ appointment, items, confirmUrl, po
   }
 }
 
+// The guest clicked "Verificar mi correo": the cita is now pendiente
+// awaiting the Dra, and the patient heard nothing after the click.
+// This closes that silence: verification received, the clinic will
+// confirm shortly. Fires only for web holds (booking-confirm) — a
+// staff-hold click resolves straight to confirmada, so there is
+// nothing "pending" to tell that patient about.
+async function sendPatientVerificationReceivedEmail({ appointment, items, portalUrl, to }) {
+  try {
+    const resend = resendClient();
+    const when = `${formatDateEs(appointment.date)} a las ${formatTime12h(appointment.start_time.slice(0, 5))}`;
+    const totalLabel = appointment.total_is_estimate ? "Total estimado" : "Total";
+    const firstName = patientFirstName(appointment);
+    const greetingHtml = firstName ? `Hola ${escapeHtml(firstName)},` : "Hola,";
+    const greetingText = firstName ? `Hola ${firstName},` : "Hola,";
+    // Same Resend silent-failure check as sendReminderEmail: the SDK
+    // returns { data: null, error } on a 401 instead of throwing.
+    const { data, error } = await resend.emails.send({
+      from: FROM,
+      to,
+      reply_to: OWNER_EMAIL,
+      subject: `Verificamos tu correo — ${appointment.reference_code}`,
+      html: emailShell({
+        preheader: "Tu correo está verificado. Tu cita espera confirmación por el centro.",
+        title: "Tu correo está verificado",
+        body:
+          emailParagraph(greetingHtml) +
+          emailParagraph(
+            `Verificamos tu correo. Tu cita está ahora en espera de confirmación por el centro — te avisaremos por correo cuando la Dra la confirme.`,
+          ) +
+          emailDetails(appointmentDetailsRows({ appointment, items, when, totalLabel })) +
+          emailParagraph(
+            `Puedes ver tu cita en ${emailLink(portalUrl, "Mi Cuenta")}. Si necesitas cambiar o cancelar, hazlo desde tu cuenta o responde a este correo.`,
+          ),
+      }),
+      text: [
+        greetingText,
+        ``,
+        `Verificamos tu correo. Tu cita está ahora en espera de confirmación por el centro — te avisaremos por correo cuando la Dra la confirme.`,
+        ``,
+        `Referencia: ${appointment.reference_code}`,
+        `Fecha: ${when}`,
+        `Servicios:`,
+        itemsListText(items),
+        ...promoTextLines(appointment),
+        `${totalLabel}: ${formatPrice(appointment.total_price)}`,
+        `A pagar en el centro: ${formatPrice(appointment.total_price)} (efectivo)`,
+        ``,
+        `Puedes ver tu cita en: ${portalUrl}`,
+        `Si necesitas cambiar o cancelar, hazlo desde tu cuenta o responde a este correo.`,
+      ].join("\n"),
+    });
+    return Boolean(data);
+  } catch (e) {
+    console.error("patient verification-received email failed", e);
+    return false;
+  }
+}
+
+// A web hold expired unverified: the sweep purged it and freed the
+// slot. The patient booked and then heard nothing — this tells them
+// the space was released and how to book again. Web holds only:
+// staff holds are the Dra's to follow up (she gets the digest).
+async function sendPatientHoldExpiredEmail({ appointment, items, bookUrl, to }) {
+  try {
+    const resend = resendClient();
+    const when = `${formatDateEs(appointment.date)} a las ${formatTime12h(appointment.start_time.slice(0, 5))}`;
+    const totalLabel = appointment.total_is_estimate ? "Total estimado" : "Total";
+    const firstName = patientFirstName(appointment);
+    const greetingHtml = firstName ? `Hola ${escapeHtml(firstName)},` : "Hola,";
+    const greetingText = firstName ? `Hola ${firstName},` : "Hola,";
+    const { data, error } = await resend.emails.send({
+      from: FROM,
+      to,
+      reply_to: OWNER_EMAIL,
+      subject: `Tu reserva expiró — ${appointment.reference_code}`,
+      html: emailShell({
+        preheader: "No verificaste tu correo a tiempo; el espacio se liberó.",
+        title: "Tu reserva expiró",
+        body:
+          emailParagraph(greetingHtml) +
+          emailParagraph(
+            `No verificaste tu correo antes de que venciera el plazo, así que el espacio para tu cita se liberó.`,
+          ) +
+          emailDetails(appointmentDetailsRows({ appointment, items, when, totalLabel })) +
+          emailParagraph(`Si todavía quieres la cita, reserva de nuevo.`) +
+          emailButton("Reservar otra fecha", bookUrl),
+      }),
+      text: [
+        greetingText,
+        ``,
+        `No verificaste tu correo antes de que venciera el plazo, así que el espacio para tu cita se liberó.`,
+        ``,
+        `Referencia: ${appointment.reference_code}`,
+        `Fecha: ${when}`,
+        `Servicios:`,
+        itemsListText(items),
+        ...promoTextLines(appointment),
+        `${totalLabel}: ${formatPrice(appointment.total_price)}`,
+        ``,
+        `Si todavía quieres la cita, reserva de nuevo: ${bookUrl}`,
+      ].join("\n"),
+    });
+    return Boolean(data);
+  } catch (e) {
+    console.error("patient hold-expired email failed", e);
+    return false;
+  }
+}
+
 // The Dra confirmed a pending request: THIS is the confirmation the
 // patient receives, with the calendar invite attached.
 async function sendApprovalEmail({ appointment, items, portalUrl, to }) {
@@ -1214,6 +1323,8 @@ module.exports = {
   sendOwnerExpiredHoldsDigest,
   sendOwnerServicesChangeAlert,
   sendPatientVerificationEmail,
+  sendPatientVerificationReceivedEmail,
+  sendPatientHoldExpiredEmail,
   sendApprovalEmail,
   sendRejectionEmail,
   sendConfirmationRequestEmail,
