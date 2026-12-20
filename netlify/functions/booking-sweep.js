@@ -12,7 +12,7 @@
 // between the read and the purge would miss the digest — negligible
 // at this volume.
 const { serviceClient, siteOrigin } = require("./_booking/supabase");
-const { sendOwnerExpiredHoldsDigest } = require("./_booking/email");
+const { sendOwnerExpiredHoldsDigest, sendPatientHoldExpiredEmail } = require("./_booking/email");
 
 exports.config = { schedule: "*/15 * * * *" };
 
@@ -54,6 +54,7 @@ exports.handler = async (event) => {
     if (error) throw error;
 
     let emailed = 0;
+    let patientEmailed = 0;
     if (candidateIds.length > 0) {
       // Re-check: only holds that actually vanished were purged.
       const { data: remaining } = await supabase
@@ -84,12 +85,31 @@ exports.handler = async (event) => {
           panelUrl: `${origin}/panel/`,
         });
         emailed = sent ? expired.length : 0;
+        // Web holds only: the patient booked themselves and never
+        // verified, so they hear the slot was released. Staff holds
+        // are the Dra's to follow up (she gets the digest above).
+        // One failure must not block the rest or the sweep response.
+        for (const h of expired) {
+          const to = h.patients?.email || h.guest_email || null;
+          if (h.source !== "web" || !to) continue;
+          try {
+            const patientSent = await sendPatientHoldExpiredEmail({
+              appointment: { ...h, patients: h.patients || null },
+              items: servicesByAppt.get(h.id) || [],
+              bookUrl: `${origin}/reservar`,
+              to,
+            });
+            if (patientSent) patientEmailed += 1;
+          } catch (e) {
+            console.error("patient hold-expired email failed", h.reference_code, e);
+          }
+        }
       }
     }
     console.log(
-      `booking-sweep: purged ${purged} expired holds, digest emailed for ${emailed}`,
+      `booking-sweep: purged ${purged} expired holds, digest emailed for ${emailed}, patient expiry emails sent ${patientEmailed}`,
     );
-    return { statusCode: 200, body: JSON.stringify({ purged, emailed }) };
+    return { statusCode: 200, body: JSON.stringify({ purged, emailed, patientEmailed }) };
   } catch (e) {
     console.error("booking-sweep error", e);
     return { statusCode: 500, body: JSON.stringify({ error: "sweep_failed" }) };

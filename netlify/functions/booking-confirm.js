@@ -18,7 +18,11 @@
 // fires a different alert (the cita is already confirmada) — same
 // once-only guarantee.
 const { serviceClient, siteOrigin } = require("./_booking/supabase");
-const { sendOwnerBookingAlert, sendOwnerManualConfirmAlert } = require("./_booking/email");
+const {
+  sendOwnerBookingAlert,
+  sendOwnerManualConfirmAlert,
+  sendPatientVerificationReceivedEmail,
+} = require("./_booking/email");
 const { checkRateLimit, rateLimited } = require("./_booking/rateLimit");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -80,18 +84,39 @@ exports.handler = async (event) => {
             .select("service_name,unit_price,quantity,price_from,price_note")
             .eq("appointment_id", appt.id),
         ]);
-        await sendOwnerBookingAlert({
-          appointment: appt,
-          items: itemsRes.data || [],
-          panelUrl: `${origin}/panel/`,
-          patientName: patientRes.data ? patientRes.data.full_name : null,
-          patientEmail: patientRes.data ? patientRes.data.email : null,
-          patientPhone: patientRes.data ? patientRes.data.phone : null,
-          intro:
-            "Nueva cita desde la web (el paciente verificó su correo — pendiente de confirmación en el Panel).",
-        });
+        // Owner alert and patient email are independent: one failing
+        // must not skip the other, and neither may break the redirect.
+        try {
+          await sendOwnerBookingAlert({
+            appointment: appt,
+            items: itemsRes.data || [],
+            panelUrl: `${origin}/panel/`,
+            patientName: patientRes.data ? patientRes.data.full_name : null,
+            patientEmail: patientRes.data ? patientRes.data.email : null,
+            patientPhone: patientRes.data ? patientRes.data.phone : null,
+            intro:
+              "Nueva cita desde la web (el paciente verificó su correo — pendiente de confirmación en el Panel).",
+          });
+        } catch (e) {
+          console.error("owner alert after verification failed", e);
+        }
+        // The patient clicked verify and now waits on the Dra with no
+        // email in between — tell them the verification landed and
+        // the clinic will confirm shortly.
+        if (patientRes.data && patientRes.data.email) {
+          try {
+            await sendPatientVerificationReceivedEmail({
+              appointment: { ...appt, patients: patientRes.data },
+              items: itemsRes.data || [],
+              portalUrl: `${origin}/mi-cuenta/`,
+              to: patientRes.data.email,
+            });
+          } catch (e) {
+            console.error("patient verification-received email failed", e);
+          }
+        }
       } catch (e) {
-        console.error("owner alert after verification failed", e);
+        console.error("post-verification emails failed", e);
       }
     }
 
